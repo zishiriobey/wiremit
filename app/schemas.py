@@ -23,3 +23,15 @@ class TransferCreate(BaseModel):
             raise ValueError("amount must have no more than 2 decimal places")
         return value
 
+
+class TransferResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: int
+    customer_id: int = Field(alias="customerId")
+    recipient_id: int = Field(alias="recipientId")
+    amount: Decimal
+    fee: Decimal
+    total: Decimal
+    status: TransferStatus
+    created_at: datetime = Field(alias="createdAt")
