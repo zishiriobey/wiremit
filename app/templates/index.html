@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <title>Transfers · Wiremit</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">wiremit</a>
+      <span class="header-divider">/</span>
+      <span class="header-section">Transfers</span>
+      <a class="docs-link" href="/docs" target="_blank" rel="noreferrer">API docs <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main class="page">
+      <section class="page-heading">
+        <div>
+          <h1>Transfers</h1>
+          <p>Review activity and send money to saved recipients.</p>
+        </div>
+        <button class="button button-primary" id="open-transfer-dialog" type="button">New transfer</button>
+      </section>
+
+      {% if message %}
+      <div class="notice {{ 'notice-error' if message_kind == 'error' else 'notice-success' }}" role="status">
+        <span>{{ message }}</span><a href="/" aria-label="Dismiss notification">×</a>
+      </div>
+      {% endif %}
+
+      <section class="metrics" aria-label="Transfer summary">
+        <div class="metric"><span>Total transfers</span><strong>{{ metrics.total }}</strong></div>
+        <div class="metric"><span>Pending</span><strong>{{ metrics.pending }}</strong></div>
+        <div class="metric"><span>Paid</span><strong>{{ metrics.paid }}</strong></div>
+        <div class="metric"><span>Done</span><strong>{{ metrics.done }}</strong></div>
+      </section>
+
+      <div class="content-grid">
+        <section class="panel transfer-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Recent transfers</h2>
+              <p>Newest first</p>
+            </div>
+            <span class="record-count">{{ transfers|length }} shown</span>
+          </div>
+
+          <form class="filters" method="get" action="/">
+            <label>
+              <span>Customer</span>
+              <select name="customer">
+                <option value="">All customers</option>
+                {% for customer in customers %}
+                <option value="{{ customer.id }}" {{ 'selected' if selected_customer == customer.id else '' }}>{{ customer.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select name="status">
+                <option value="">All statuses</option>
+                {% for status in statuses %}
+                <option value="{{ status.value }}" {{ 'selected' if selected_status == status.value else '' }}>{{ status.value|title }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="button button-secondary" type="submit">Filter</button>
+            {% if selected_customer or selected_status %}<a class="clear-link" href="/">Clear</a>{% endif %}
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>TRANSFER</th><th>RECIPIENT</th><th>AMOUNT</th>
+                  <th>STATUS</th><th>CREATED</th><th><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for transfer in transfers %}
+                <tr>
+                  <td>
+                    <span class="transfer-id">#{{ transfer.id }}</span>
+                    <small>{{ transfer.customer.name }}</small>
+                  </td>
+                  <td>{{ transfer.recipient.name }}</td>
+                  <td>
+                    <strong>${{ "{:,.2f}".format(transfer.amount) }}</strong>
+                    <small>Total ${{ "{:,.2f}".format(transfer.total) }} · Fee ${{ "{:,.2f}".format(transfer.fee) }}</small>
+                  </td>
+                  <td><span class="status status-{{ transfer.status|lower }}">{{ transfer.status|title }}</span></td>
+                  <td class="date-cell">{{ transfer.created_at.strftime("%d %b %Y, %H:%M") }}</td>
+                  <td class="action-cell">
+                    <div class="actions">
+                    {% if transfer.status == 'PENDING' %}
+                    <form class="action-form" data-loading-label="Approving…" method="post" action="/ui/transfers/{{ transfer.id }}/approve">
+                      <button class="text-button" type="submit">Approve</button>
+                    </form>
+                    <form class="action-form" data-loading-label="Cancelling…" data-confirm="Cancel transfer #{{ transfer.id }}?" method="post" action="/ui/transfers/{{ transfer.id }}/cancel">
+                      <button class="text-button" type="submit">Cancel</button>
+                    </form>
+                    {% elif transfer.status == 'PAID' %}
+                    <form class="action-form" data-loading-label="Updating…" method="post" action="/ui/transfers/{{ transfer.id }}/complete">
+                      <button class="text-button" type="submit">Mark done</button>
+                    </form>
+                    {% endif %}
+                    <form class="action-form" data-loading-label="Deleting…" data-confirm="Permanently delete transfer #{{ transfer.id }}?" method="post" action="/ui/transfers/{{ transfer.id }}/delete">
+                      <button class="text-button delete-button" type="submit">Delete</button>
+                    </form>
+                    </div>
+                  </td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td class="empty-state" colspan="6">
+                    <strong>No transfers found</strong>
+                    <small>Adjust the filters or create a transfer.</small>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <dialog class="transfer-dialog" id="new-transfer" aria-labelledby="dialog-title">
+          <div class="dialog-heading">
+            <div>
+              <h2 id="dialog-title">New transfer</h2>
+              <p>Send money to a saved recipient.</p>
+            </div>
+            <button class="dialog-close" id="close-transfer-dialog" type="button" aria-label="Close dialog">×</button>
+          </div>
+          <form class="create-form" data-loading-label="Creating transfer…" method="post" action="/ui/transfers">
+            <label>
+              <span>Customer</span>
+              <select id="customer-select" name="customerId" required>
+                <option value="">Choose customer</option>
+                {% for customer in customers %}
+                <option value="{{ customer.id }}">{{ customer.name }} · {{ customer.email }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>Recipient</span>
+              <select id="recipient-select" name="recipientId" required disabled>
+                <option value="">Choose customer first</option>
+                {% for recipient in recipients %}
+                <option value="{{ recipient.id }}" data-customer="{{ recipient.customer_id }}">{{ recipient.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>Amount <small>USD</small></span>
+              <div class="amount-input"><span>$</span><input id="amount-input" type="number" name="amount" min="10" max="1000" step="0.01" placeholder="0.00" required></div>
+              <small class="field-help">From $10.00 to $1,000.00</small>
+            </label>
+            <div class="fee-summary">
+              <div><span>Transfer fee</span><strong id="fee-preview">—</strong></div>
+              <div class="summary-total"><span>Total to pay</span><strong id="total-preview">—</strong></div>
+              <small>3% fee, minimum $2.00</small>
+            </div>
+            <button class="button button-primary submit-button" type="submit" {% if not customers or not recipients %}disabled{% endif %}>Create transfer</button>
+            <p class="form-note">New transfers are created as pending.</p>
+          </form>
+        </dialog>
+      </div>
+      <footer class="page-footer">USD transfers <span>·</span> 3% fee, minimum $2.00</footer>
+    </main>
+
+    <script>
+      const customerSelect = document.querySelector("#customer-select");
+      const recipientSelect = document.querySelector("#recipient-select");
+      const amountInput = document.querySelector("#amount-input");
+      const feePreview = document.querySelector("#fee-preview");
+      const totalPreview = document.querySelector("#total-preview");
+      const transferDialog = document.querySelector("#new-transfer");
+
+      document.querySelectorAll("form[data-loading-label]").forEach((form) => {
+        form.addEventListener("submit", (event) => {
+          if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+            return;
+          }
+          const button = form.querySelector('button[type="submit"]');
+          if (!button) return;
+          button.disabled = true;
+          button.setAttribute("aria-busy", "true");
+          form.setAttribute("aria-busy", "true");
+          const loader = document.createElement("span");
+          loader.className = "loader";
+          loader.setAttribute("aria-hidden", "true");
+          const label = document.createElement("span");
+          label.textContent = form.dataset.loadingLabel;
+          button.replaceChildren(loader, label);
+        });
+      });
+
+      document.querySelector("#open-transfer-dialog").addEventListener("click", () => {
+        transferDialog.showModal();
+        customerSelect.focus();
+      });
+      document.querySelector("#close-transfer-dialog").addEventListener("click", () => {
+        transferDialog.close();
+      });
+      transferDialog.addEventListener("click", (event) => {
+        if (event.target === transferDialog) transferDialog.close();
+      });
+
+      customerSelect.addEventListener("change", () => {
+        const customerId = customerSelect.value;
+        let visibleCount = 0;
+        for (const option of recipientSelect.options) {
+          if (!option.value) continue;
+          const matches = option.dataset.customer === customerId;
+          option.hidden = !matches;
+          option.disabled = !matches;
+          if (matches) visibleCount++;
+        }
+        recipientSelect.value = "";
+        recipientSelect.disabled = visibleCount === 0;
+        recipientSelect.options[0].textContent = visibleCount
+          ? "Choose recipient"
+          : customerId ? "No saved recipients" : "Choose customer first";
+      });
+
+      amountInput.addEventListener("input", () => {
+        const amount = Number(amountInput.value);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          feePreview.textContent = "—";
+          totalPreview.textContent = "—";
+          return;
+        }
+        const fee = Math.max(2, Math.round((amount * 0.03 + Number.EPSILON) * 100) / 100);
+        feePreview.textContent = `$${fee.toFixed(2)}`;
+        totalPreview.textContent = `$${(amount + fee).toFixed(2)}`;
+      });
+    </script>
+  </body>
+</html>
