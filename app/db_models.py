@@ -16,3 +16,16 @@ class Customer(Base):
     recipients: Mapped[list["Recipient"]] = relationship(back_populates="customer")
     transfers: Mapped[list["Transfer"]] = relationship(back_populates="customer")
 
+
+class Recipient(Base):
+    __tablename__ = "recipients"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    customer: Mapped[Customer] = relationship(back_populates="recipients")
+    transfers: Mapped[list["Transfer"]] = relationship(back_populates="recipient")
+
