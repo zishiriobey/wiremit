@@ -28,3 +28,15 @@ async def invalid_request_handler(
         content={"detail": "Invalid request: " + "; ".join(messages)},
     )
 
+
+@app.get("/health")
+def health(db: DbSession) -> dict[str, str]:
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable",
+        ) from exc
+    return {"status": "ok"}
+
