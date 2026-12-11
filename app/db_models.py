@@ -55,7 +55,7 @@ class Transfer(Base):
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="PENDING")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
-    )g
+    )
 
     customer: Mapped[Customer] = relationship(back_populates="transfers")
     recipient: Mapped[Recipient] = relationship(back_populates="transfers")
