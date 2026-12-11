@@ -40,3 +40,82 @@ def health(db: DbSession) -> dict[str, str]:
         ) from exc
     return {"status": "ok"}
 
+
+@app.post(
+    "/transfers",
+    response_model=TransferResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_transfer(payload: TransferCreate, db: DbSession) -> Transfer:
+    customer = db.get(Customer, payload.customerId)
+    if customer is None:
+        raise HTTPException(status_code=400, detail="Customer does not exist")
+
+    recipient = db.get(Recipient, payload.recipientId)
+    if recipient is None:
+        raise HTTPException(status_code=400, detail="Recipient does not exist")
+    if recipient.customer_id != customer.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Recipient does not belong to this customer",
+        )
+
+    fee = calculate_fee(payload.amount)
+    transfer = Transfer(
+        customer_id=customer.id,
+        recipient_id=recipient.id,
+        amount=payload.amount,
+        fee=fee,
+        total=payload.amount + fee,
+        status=TransferStatus.PENDING.value,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(transfer)
+    db.commit()
+    db.refresh(transfer)
+    return transfer
+@app.get("/health")
+def health(db: DbSession) -> dict[str, str]:
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable",
+        ) from exc
+    return {"status": "ok"}
+
+
+@app.post(
+    "/transfers",
+    response_model=TransferResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_transfer(payload: TransferCreate, db: DbSession) -> Transfer:
+    customer = db.get(Customer, payload.customerId)
+    if customer is None:
+        raise HTTPException(status_code=400, detail="Customer does not exist")
+
+    recipient = db.get(Recipient, payload.recipientId)
+    if recipient is None:
+        raise HTTPException(status_code=400, detail="Recipient does not exist")
+    if recipient.customer_id != customer.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Recipient does not belong to this customer",
+        )
+
+    fee = calculate_fee(payload.amount)
+    transfer = Transfer(
+        customer_id=customer.id,
+        recipient_id=recipient.id,
+        amount=payload.amount,
+        fee=fee,
+        total=payload.amount + fee,
+        status=TransferStatus.PENDING.value,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(transfer)
+    db.commit()
+    db.refresh(transfer)
+    return transfer
